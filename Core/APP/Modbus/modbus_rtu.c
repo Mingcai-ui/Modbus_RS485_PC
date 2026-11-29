@@ -21,14 +21,13 @@
 #include "diag.h"
 #include "Mb_port.h"
 #include <stddef.h>   /* NULL */
-
 /* ================== 从站地址 ================== */
 
 /* 0x01：RS485 总线上的外部温湿度变送器 —— 本机只原样透传，由它自己应答。
  * 0x02：本机从站 —— 用 register_map 里的数据组包应答。 */
 #define SLAVE_ADDR_REMOTE   0x01
 #define SLAVE_ADDR_LOCAL    0x02
-
+#define MB_EX_SLAVE_DEVICE_FAILURE 0x04
 /* ================== 收发缓冲 ================== */
 
 /* 为什么要"拷出来"：frame_poll 会把 frame 层的缓冲清零并复用，
@@ -68,11 +67,11 @@ void modbus_init(void)
 
 /* ================== PC 侧消费者 ================== */
 
-void modbus_poll_pc_frames(void)
+void modbus_poll_pc_frames(uint8_t end)
 {
     uint8_t overflowed = 0;
     uint8_t len;
-    uint8_t resp_len;
+    uint8_t resp_len = 0;
 
     len = frame_poll(FRAME_CH_PC, s_pc_frame, &overflowed);      //取PC端数据   pc端数据缓存区  超长标志存储地址
 
@@ -109,27 +108,28 @@ void modbus_poll_pc_frames(void)
     /* ---- 地址路由 ---- */
     switch (s_pc_frame[0])
     {
-    case SLAVE_ADDR_REMOTE:
-        /* 透传：不改内容、不做功能码处理，由变送器自己应答。
-         * 它的应答经 USART2 回来，由 modbus_poll_rs485_frames 回显给 PC。 */
-        send_by_addr(SLAVE_ADDR_REMOTE, s_pc_frame, len);
+        case SLAVE_ADDR_REMOTE:     //地址0x01
+            send_by_addr(SLAVE_ADDR_REMOTE, s_pc_frame, len);
         break;
 
-    case SLAVE_ADDR_LOCAL:
-        /* 本机应答：协议层组包（不发送），这里决定往哪发。
-         * 不支持的功能码、长度不足、地址越界，都由 mb_proto_build
-         * 内部转成异常帧返回，不需要在这里再判一次。 */
-        resp_len = mb_proto_build(s_pc_frame, len, s_response_frame, (uint8_t)sizeof(s_response_frame));
-
-        if (resp_len > 0)
-        {
-            send_by_addr(SLAVE_ADDR_LOCAL, s_response_frame, resp_len);
-        }
+        case SLAVE_ADDR_LOCAL:      //地址0x02
+            if(end == 1)
+            {
+                resp_len = mb_proto_build(s_pc_frame, len, s_response_frame, (uint8_t)sizeof(s_response_frame));    //进行本地组帧
+            }
+            else if(end == 2)
+            {
+                resp_len = mb_proto_exception(s_pc_frame, MB_EX_SLAVE_DEVICE_FAILURE , s_response_frame, (uint8_t)sizeof(s_response_frame));    //进行异常组帧
+            }
+            if (resp_len > 0)
+            {
+                send_by_addr(SLAVE_ADDR_LOCAL, s_response_frame, resp_len);
+            }
         break;
 
-    default:
-        /* 既非 01 也非 02：不是给本机的帧，静默丢弃并计数。 */
-        diag_inc(DIAG_BAD_ADDR);    //非法地址计数器加1
+        default:
+            /* 既非 01 也非 02：不是给本机的帧，静默丢弃并计数。 */
+            diag_inc(DIAG_BAD_ADDR);    //非法地址计数器加1
         break;
     }
 }

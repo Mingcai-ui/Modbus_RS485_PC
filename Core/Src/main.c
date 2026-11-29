@@ -37,6 +37,7 @@
 #include "tick.h"
 #include "register_map.h"
 #include "diag.h"
+#include "modbus_proto.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,6 +64,7 @@
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 DHT11_Handle_t dht;
+static uint8_t s_sensor_status = 0;   /* 0=尚未成功，1=在线，2=错误 */
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -132,18 +134,23 @@ int main(void)
   while (1)
   {
     DHT11_Status st = DHT11_Handler(&dht);
-
-    modbus_poll_pc_frames();       // PC 侧数据处理
-    modbus_poll_rs485_frames();    // Modbus 侧数据处理
-
     if (st == DHT11_OK)
     {
-      /* B1 修复：原写法 (uint16_t)x * 10.0f 是"先截断再乘"——
-       * 25.6 先变 25，再乘 10 得 250（正确值应为 256）。
-       * 必须先乘、加 0.5 四舍五入、最后取整。 */
       (void)reg_write(0, (uint16_t)(DHT11_GetTemp(&dht) * 10.0f + 0.5f));
       (void)reg_write(1, (uint16_t)(DHT11_GetHumi(&dht) * 10.0f + 0.5f));
+      s_sensor_status = 1;
     }
+    if(st == DHT11_ERROR)
+    {
+      s_sensor_status = 2;
+
+    }
+    modbus_poll_pc_frames(s_sensor_status);       // PC 侧数据处理
+    modbus_poll_rs485_frames();    // Modbus 侧数据处理
+
+
+
+
     /*OLED显示会影响串口的接发送*/
     // OLED_ShowNum(60, 0, diag_get(DIAG_FRAME_SHORT), 2, OLED_6X8);   //显示短错误次数
     // OLED_ShowNum(60, 8, diag_get(DIAG_FRAME_LONG), 2, OLED_6X8);    //显示长错误次数

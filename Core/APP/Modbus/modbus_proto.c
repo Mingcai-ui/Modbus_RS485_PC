@@ -131,8 +131,6 @@ uint8_t mb_proto_build(const uint8_t *req, uint8_t len, uint8_t *out, uint8_t ou
     case MB_FC_READ_HOLDING:
         return mb_proto_build_03(req, len, out, out_cap);
 
-    /* TODO: 以下功能码为预留状态，恢复时按下表实现，接口保持不变。
-     *       注意 0x06/0x10 的写操作必须走 reg_write()，不能直接访问存储数组。 */
     // case MB_FC_READ_COIL:         return mb_proto_build_01(...);
     // case MB_FC_WRITE_SINGLE_COIL: return mb_proto_build_05(...);
     // case MB_FC_WRITE_SINGLE_REG:  return mb_proto_build_06(...);

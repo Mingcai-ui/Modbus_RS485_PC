@@ -1,26 +1,3 @@
-/*
- * tick.c —— 1ms 节拍分发器
- *
- * 【为什么需要这一层】
- *   重构前：SysTick_Handler 里直接写 uartTimer(); uartTimer_PC();
- *   → 中断文件必须 #include "modbus_rtu.h"，必须知道"Modbus"这个具体模块存在。
- *     这是典型的"底层反向依赖上层"：换协议、删协议都得去改中断文件。
- *
- *   重构后：SysTick_Handler 只调 tick_handle()，谁需要 1ms 谁自己来登记。
- *   → 中断文件只认识 tick，不认识任何业务模块；业务模块也只认识 tick。
- *     依赖关系从 "A 认识 B" 变成 "A 和 B 都只认识 tick"，从而互相解耦。
- *
- * 【为什么在中断里遍历函数指针是安全的】
- *   本工程的 1ms 回调（目前只有 frame_tick）都是"遍历几个字段、做几次
- *   比较赋值"级别的极短操作，耗时在微秒量级，远小于 1ms 节拍，不会拖垮
- *   实时性。★ 若将来有耗时回调（如软件延时、阻塞发送），必须自己减频
- *   （每 N 次 tick 执行一次），不要直接塞进这里。
- *
- * 【迁 RTOS 时怎么改】
- *   裸机：SysTick_Handler → tick_handle()
- *   RTOS：每个回调换成一个 osTimer / 任务通知，本文件可以整体删掉，
- *         而注册方（frame.c、modbus_rtu.c）完全不用改 —— 这就是留这层的目的。
- */
 #include "tick.h"
 
 /* 回调表容量。当前只用了 2 个（frame_tick 1 个），

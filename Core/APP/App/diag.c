@@ -36,16 +36,6 @@ uint32_t diag_get(diag_id_t id)     //将指定计数器信息返回
     return s_diag_counters[id];
 }
 
-// const char *diag_name(diag_id_t id)
-// {
-//     if ((unsigned)id >= DIAG_COUNT)
-//     {
-//         return "?";
-//     }
-
-//     return diag_names[id];
-// }
-
 void diag_reset(void)   //将所有计算器清零
 {
     uint32_t i;

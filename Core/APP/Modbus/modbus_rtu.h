@@ -2,7 +2,6 @@
 #define __MODBUS_RTU_H__
 
 #include <stdint.h>
-
 /*
  * modbus_rtu.h —— Modbus 路由与收发出口（薄壳层）
  *
@@ -28,7 +27,7 @@
 void modbus_init(void);
 
 /* PC 侧（USART1）消费者：主循环轮询调用，取帧 → 校验 → 路由 → 应答 */
-void modbus_poll_pc_frames(void);
+void modbus_poll_pc_frames(uint8_t end);
 
 /* RS485 侧（USART2）消费者：取帧后原样回显给 PC
  * （帧来自总线上的外部变送器，本机不改内容、不做校验） */

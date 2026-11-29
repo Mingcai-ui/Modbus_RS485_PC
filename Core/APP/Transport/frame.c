@@ -122,15 +122,12 @@ void frame_on_error(frame_ch_t ch)
 
     __HAL_UART_CLEAR_OREFLAG(ch_huart(ch));
 
-    slot->rx_count = 0;
-    slot->rx_active = 0;
-    slot->time_counter = 0;
-    /* 本帧已放弃，超长证据一并作废：否则 rx_active=0 让定时器不再判帧，
-     * handler 永远不跑，这个 SET 残留到下一帧，把合法帧误判成超长。
-     * 这就是"状态跨帧污染"，状态机里最经典的坑之一。 */
-    slot->overflow = 0;
+    slot->rx_count = 0;     //字节数清零
+    slot->rx_active = 0;    //总线不接收
+    slot->time_counter = 0; //静默时间清零
+    slot->overflow = 0;     //超长证据清零
 
-    HAL_UART_Receive_IT(ch_huart(ch), (uint8_t *)&slot->rx_byte, 1);
+    HAL_UART_Receive_IT(ch_huart(ch), (uint8_t *)&slot->rx_byte, 1);    //重新打开中断接收
 }
 
 /* 判帧：每 1ms 由 tick 分发器调用一次（SysTick 中断上下文）
@@ -152,30 +149,14 @@ void frame_tick(void)
         if (++slot->time_counter >= FRAME_GAP_MS)   /* 静默够久，认为一帧结束 */
         {
             slot->rx_active = 0;
-            slot->time_counter = 0;
+            slot->time_counter = 0;     //清除静默时间
             slot->frame_ready = 1;      /* 取到完整的一帧数据 */
         }
     }
 }
 
-/* 取一帧（主循环上下文）
- *
- * 返回帧长度，0 表示当前没有就绪的帧。
- * *overflowed 指示本帧是否曾超出缓冲（可传 NULL 表示不关心），
- * 上层据此把"超长"和"CRC 错/太短"折叠进同一个判决变量。
- *
- * 【下面三步的顺序不能换】
- *   ① 先清 frame_ready  —— "这一帧我认领了"，防止重复取出；
- *   ② 再把 rx_count 读进局部变量 len —— 后续 memcpy 必须用一个
- *      不会被中断改写的稳定长度，不能反复去读全局计数器；
- *   ③ 最后清 rx_count    —— 为下一帧腾出写指针。
- * 若先清 rx_count 再读 len，读到的就是 0。
- *
- * 【已知窄竞态（原代码同样存在，本步未扩大也未消除）】
- *   ② 与 ③ 之间若恰好有新字节到达，该字节会写到 rx_buf[len]，
- *   随后 rx_count 被清 0，于是这个字节丢失。由于帧与帧之间至少有
- *   5ms 静默，实际几乎撞不上；严格解决属于 M5 请求-应答状态机的范围。 */
-uint8_t frame_poll(frame_ch_t ch, uint8_t *out, uint8_t *overflowed)
+/* 取一帧（主循环上下文） */
+uint8_t frame_poll(frame_ch_t ch, uint8_t *out, uint8_t *overflowed)    //句柄  存数据的数组    超长标志位存放位置
 {
     frame_slot_t *slot = &s_channels[ch];
     uint8_t len;
@@ -189,13 +170,12 @@ uint8_t frame_poll(frame_ch_t ch, uint8_t *out, uint8_t *overflowed)
     len = slot->rx_count;           /* ② 取长度 */
     slot->rx_count = 0;             /* ③ 腾位置 */
 
-    if (overflowed != NULL)
+    if (overflowed != NULL) //overflowed不为零,取变量
     {
         *overflowed = slot->overflow;
     }
-    /* overflow 必须"取走即清零"：留在槽里会被下一帧误读，判成超长。
-     * 这也是这里设计成出参、而不让上层直接读字段的原因。 */
-    slot->overflow = 0;
+
+    slot->overflow = 0;     //原变量清零
 
     if (len > 0)
     {
