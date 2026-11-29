@@ -19,14 +19,25 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "dma.h"
+#include "i2c.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "modbus_rtu.h"
-#include "UART_Buf.h"
-
+#include "frame.h"
+#include "console.h"
+#include "dht11.h"
+#include "stdio.h"
+#include "OLED.h"
+#include "dht11.h"
+#include "Mb_port.h"
+#include "mpu6050.h"
+#include "tick.h"
+#include "register_map.h"
+#include "diag.h"
+#include "modbus_proto.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,13 +58,13 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-
+DHT11_Handle_t dht;
+static uint8_t s_sensor_status = 0;   /* 0=尚未成功，1=在线，2=错误 */
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -93,27 +104,67 @@ int main(void)
   MX_DMA_Init();
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
+  MX_USART3_UART_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_GPIO_WritePin(RS485_GPIO_Port, RS485_Pin, GPIO_PIN_RESET);
+  mb_port_init();
+  modbus_init();      /* 寄存器表 / 诊断计数清零（原 ModbusRegister 由本层接管） */
+
+  /* Modbus 判帧定时：注册为 1ms tick 回调 */
+  tick_register(frame_tick);
 
   /*  启动串口中断接收  */
-  HAL_UART_Receive_IT(&huart1, &uart1_RxData, 1);
-  HAL_UART_Receive_IT(&huart2, &uart2_RxData, 1);
+  frame_init();
+  console_init(); //重定向printf内容，暂未写
 
+  OLED_Init();
+  OLED_Clear();
+  DHT11_Init(&dht);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  OLED_Clear();
+  OLED_ShowString(0, 0, "bad_SHORT:",OLED_6X8);
+  OLED_ShowString(0, 8, "bad_LONG:",OLED_6X8);
+  OLED_ShowString(0, 16, "bad_CRC:",OLED_6X8);
+  OLED_ShowString(0, 24, "bad_Addrs:",OLED_6X8);
+  OLED_Update();
   while (1)
   {
-    uartDataHandler_PC();
-    uartDataHandler_Modbus();
+    DHT11_Status st = DHT11_Handler(&dht);
+    if (st == DHT11_OK)
+    {
+      (void)reg_write(0, (uint16_t)(DHT11_GetTemp(&dht) * 10.0f + 0.5f));
+      (void)reg_write(1, (uint16_t)(DHT11_GetHumi(&dht) * 10.0f + 0.5f));
+      s_sensor_status = 1;
+    }
+    if(st == DHT11_ERROR)
+    {
+      s_sensor_status = 2;
+
+    }
+    modbus_poll_pc_frames(s_sensor_status);       // PC 侧数据处理
+    modbus_poll_rs485_frames();    // Modbus 侧数据处理
+
+
+
+
+    /*OLED显示会影响串口的接发送*/
+    // OLED_ShowNum(60, 0, diag_get(DIAG_FRAME_SHORT), 2, OLED_6X8);   //显示短错误次数
+    // OLED_ShowNum(60, 8, diag_get(DIAG_FRAME_LONG), 2, OLED_6X8);    //显示长错误次数
+    // OLED_ShowNum(60, 16, diag_get(DIAG_CRC_ERR), 2, OLED_6X8);      //显示CRC错误次数
+    // OLED_ShowNum(60, 24, diag_get(DIAG_BAD_ADDR), 2, OLED_6X8);     //显示地址错误次数
+    // OLED_Update();
+  }
+
+ /* DHT11_LOG_ENABLE */
 
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-  }
+  
   /* USER CODE END 3 */
 }
 

@@ -27,9 +27,14 @@ targets:
         - Drivers/STM32F1xx_HAL_Driver/Inc/Legacy
         - Drivers/CMSIS/Device/ST/STM32F1xx/Include
         - Drivers/CMSIS/Include
+        - Core/APP/App
+        - Core/APP/Core
         - Core/APP/CRC
+        - Core/APP/DHT11
         - Core/APP/Modbus
-        - Core/APP/UART_Buf
+        - Core/APP/MPU6050
+        - Core/APP/OLED
+        - Core/APP/Transport
       libList: []
     excludeList: []
     settings: {}
@@ -141,8 +146,8 @@ targets:
         baseAddr: ""
         bin: ""
         cpuInfo:
-          cpuName: "null"
-          vendor: "null"
+          cpuName: STM32F103C8
+          vendor: ST
         otherCmds: ""
         proType: 1
         speed: 8000

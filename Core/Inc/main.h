@@ -61,6 +61,8 @@ void Error_Handler(void);
 #define LED_GPIO_Port GPIOC
 #define RS485_Pin GPIO_PIN_1
 #define RS485_GPIO_Port GPIOA
+#define DHT11_Pin GPIO_PIN_11
+#define DHT11_GPIO_Port GPIOA
 
 /* USER CODE BEGIN Private defines */
 
